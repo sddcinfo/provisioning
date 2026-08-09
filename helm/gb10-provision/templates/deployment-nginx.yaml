@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-nginx-conf
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gb10-provision.labels" . | nindent 4 }}
+data:
+  # ${LAN_IP} is NOT a Helm value - it's an envsubst placeholder filled at
+  # container start from /run/lan/ip (the live iface IP published by lan-setup),
+  # so nginx binds whatever address the box currently has, with no baked IP. The
+  # config body lives in the gb10-provision.nginxConf helper so the deployment
+  # can checksum the exact rendered content (below) and roll on any change.
+  nginx.conf.template: |
+    {{- include "gb10-provision.nginxConf" . | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-nginx
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gb10-provision.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nginx
+spec:
+  replicas: 1
+  # hostNetwork singleton: the new pod can't bind the LAN ports while the
+  # old one holds them, so replace (not roll) on upgrade.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "gb10-provision.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: nginx
+  template:
+    metadata:
+      annotations:
+        # Roll the pod whenever the rendered nginx config changes (a new
+        # location, header, or port) - without this a config-only `serve up`
+        # leaves the old pod serving stale config. Hashes the same helper the
+        # ConfigMap renders, so content and checksum can't drift. (${LAN_IP} is a
+        # literal here, so a lease change doesn't churn this - the NM dispatcher
+        # rolls the pods for that.)
+        checksum/config: {{ include "gb10-provision.nginxConf" . | sha256sum }}
+      labels:
+        app.kubernetes.io/name: {{ include "gb10-provision.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: nginx
+    spec:
+      hostNetwork: true
+      initContainers:
+        {{- include "gb10-provision.lanInit" . | nindent 8 }}
+      containers:
+        - name: nginx
+          image: {{ .Values.nginx.image }}
+          ports:
+            - containerPort: {{ .Values.nginxHttpPort }}
+              protocol: TCP
+          # Render the config from the template using the live IP published by
+          # lan-setup, then exec nginx. envsubst is restricted to ${LAN_IP} so
+          # nginx's own $-variables are preserved.
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              export LAN_IP="$(cat /run/lan/ip)"
+              envsubst '${LAN_IP}' < /tmpl/nginx.conf.template > /etc/nginx/nginx.conf
+              exec nginx -g 'daemon off;'
+          volumeMounts:
+            - name: provision-data
+              mountPath: /data/provision
+              readOnly: true
+            - name: nginx-conf
+              mountPath: /tmpl
+            {{- include "gb10-provision.lanIpMount" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.nginx.resources | nindent 12 }}
+      volumes:
+        - name: provision-data
+          hostPath:
+            path: {{ .Values.dataPath }}
+            type: Directory
+        - name: nginx-conf
+          configMap:
+            name: {{ .Release.Name }}-nginx-conf
+        {{- include "gb10-provision.lanIpVolume" . | nindent 8 }}

@@ -1,0 +1,163 @@
+/* Tailwind v4, matching the fleet convention (see meeting-scribe). Wired via
+   the @tailwindcss/vite plugin (astro.config.mjs). The @astrojs/starlight-tailwind
+   theme-harmonizer @plugin is intentionally NOT imported: its CSS import fails
+   to resolve under Astro's rolldown-based vite. Starlight ships its own
+   complete theme, so plain Tailwind v4 utilities are layered on top for any
+   custom markup. */
+@import "tailwindcss";
+
+/* ---------- sddc.info theme (matches https://sddcinfo.github.io/) ----------
+   Starlight ships a full theme keyed on a set of CSS custom properties; retint
+   them to the sddc.info palette, a violet -> cyan accent on a near-black canvas,
+   so every wiki matches the landing page. Dark is the default (:root); light
+   overrides live under [data-theme='light']. customCss is unlayered, so these
+   win over Starlight's @layer defaults without !important. */
+:root {
+  --sl-color-accent-low: #262150;
+  --sl-color-accent: #7c6cff;
+  --sl-color-accent-high: #cdc8ff;
+  --sl-color-white: #f2f3f8;
+  --sl-color-gray-1: #e3e5f0;
+  --sl-color-gray-2: #b6b9d0;
+  --sl-color-gray-3: #888ca9;
+  --sl-color-gray-4: #53587a;
+  --sl-color-gray-5: #333750;
+  --sl-color-gray-6: #191b2a;
+  --sl-color-black: #0a0a12;
+  --sl-color-bg: #08080e;
+  --sl-color-bg-nav: #0b0b16;
+  --sl-color-bg-sidebar: #0a0a12;
+  --sl-color-bg-inline-code: #1a1c2b;
+  --sl-color-hairline: rgba(255, 255, 255, 0.08);
+  --sl-color-hairline-light: rgba(255, 255, 255, 0.12);
+  --sl-color-hairline-shade: rgba(255, 255, 255, 0.05);
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #e1ddff;
+  --sl-color-accent: #5b4ce6;
+  --sl-color-accent-high: #2a2382;
+  --sl-color-white: #12142a;
+  --sl-color-gray-1: #23263c;
+  --sl-color-gray-2: #363a54;
+  --sl-color-gray-3: #565a76;
+  --sl-color-gray-4: #888ca3;
+  --sl-color-gray-5: #c3c5d6;
+  --sl-color-gray-6: #ecedf6;
+  --sl-color-gray-7: #f5f6fb;
+  --sl-color-black: #ffffff;
+  --sl-color-bg: #f6f7fb;
+  --sl-color-bg-nav: #ffffff;
+  --sl-color-bg-sidebar: #f1f2f9;
+  --sl-color-bg-inline-code: #ecedf6;
+  --sl-color-hairline: rgba(17, 20, 45, 0.09);
+  --sl-color-hairline-light: rgba(17, 20, 45, 0.14);
+}
+
+/* A faint violet -> cyan aurora at the very top, echoing the landing hero.
+   Fixed + behind everything, low opacity so docs stay perfectly readable. */
+body {
+  position: relative;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset-inline: 0;
+  top: 0;
+  height: 420px;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 70% at 22% 0%, color-mix(in oklab, var(--sl-color-accent) 20%, transparent), transparent 72%),
+    radial-gradient(34% 60% at 78% 6%, rgba(52, 226, 236, 0.12), transparent 72%);
+  opacity: 0.55;
+}
+:root[data-theme="light"] body::before {
+  opacity: 0.4;
+}
+
+/* Layout: use the full width, focus on the content. Starlight defaults to a
+   45rem content column pushed to the right of the main pane (a big empty gap
+   beside the nav) with a right-hand "On this page" rail as wide as the left nav.
+   We (1) let content fill the pane (large content cap), (2) zero the auto left
+   margin that created the gap, and (3) trim the TOC rail. customCss is unlayered,
+   so it wins over Starlight's @layer rules without !important. */
+:root {
+  --sl-content-width: 95rem;
+}
+
+@media (min-width: 72rem) {
+  .right-sidebar-container {
+    width: 16rem;
+  }
+  [data-has-sidebar][data-has-toc] .main-pane {
+    width: calc(100% - 16rem);
+    /* kill the auto left margin that shoved content far right of the nav */
+    --sl-content-margin-inline: 0;
+  }
+}
+
+/* "On this page" (right TOC): let long heading titles wrap instead of being
+   clipped by the trimmed rail. */
+.right-sidebar a {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+/* Citation chips: tiny superscript number; hover/tap pops a code card. */
+sup.cite {
+  font-size: 0.7em;
+  line-height: 0;
+  cursor: help;
+  color: var(--sl-color-text-accent);
+  padding: 0 0.15em;
+  font-weight: 600;
+}
+
+/* Hidden per-source code blocks; the script clones these into the card. */
+.cite-sources {
+  display: none;
+}
+
+/* The floating code preview card shown on hover/tap. */
+.cite-pop {
+  position: absolute;
+  z-index: 100;
+  max-width: min(92vw, 64rem);
+  max-height: 60vh;
+  overflow: auto;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.5rem;
+  background: var(--sl-color-bg-nav, var(--sl-color-bg));
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  font-size: 0.85em;
+}
+.cite-pop[hidden] {
+  display: none;
+}
+.cite-pop .cite-src-hd {
+  font-size: 0.85em;
+  color: var(--sl-color-text-accent);
+  margin-bottom: 0.4rem;
+  font-family: var(--sl-font-mono, monospace);
+}
+.cite-pop pre {
+  margin: 0;
+  white-space: pre;
+}
+
+/* D2 diagrams, pre-rendered to SVG at build time and embedded as an isolated
+   <img> (so d2's standalone SVG styles/scripts never leak into the page). */
+figure.diagram {
+  margin: 1.5rem 0;
+  text-align: center;
+}
+figure.diagram img {
+  max-width: 100%;
+  /* cap oversized diagrams (esp. tall vertical flows) so they fit the viewport
+     instead of forcing long scrolls; aspect ratio is preserved. */
+  max-height: 70vh;
+  height: auto;
+}

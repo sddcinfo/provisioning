@@ -1,0 +1,25 @@
+GB10 Provisioning Server deployed.
+
+Components (all hostNetwork: true - bind real host ports on the LAN interface):
+  dnsmasq - DHCP (67/udp) + TFTP (69/udp); proxy-DHCP or full DHCP per mode
+  nginx - HTTP on :{{ .Values.nginxHttpPort }}, serving the boot chain, images, wheels,
+             repos, caches, manifest; proxies /cloud-init, /clients, /heartbeat,
+             /onboard.service to the api
+  api - autoinstall/cloud-init generator, internal only on :{{ .Values.provisionPort }}
+             (reached via nginx; not a public endpoint)
+
+The serving IP is NOT baked: pods bind the live interface address (published by the
+lan-setup initContainer), and the boot chain resolves the server dynamically via grub's
+${net_default_server}. So this works at whatever address the LAN interface currently has.
+
+Serving artifacts from: {{ .Values.dataPath }}
+
+A fresh GB10 on the LAN will:
+  1. PXE boot via DHCP → TFTP → signed shim → grub
+  2. grub HTTP-loads the kernel/initrd + dgx.iso from http://${net_default_server}/...
+  3. The installer parses that server from the kernel cmdline (url=) and persists it to
+     /etc/sddc-provisioning-server; first-boot onboard reads it - no hardcoded IP.
+
+Check status:
+  sddc gb10 serve status # or: kubectl get pods -n {{ .Release.Namespace }}
+  sddc gb10 serve clients

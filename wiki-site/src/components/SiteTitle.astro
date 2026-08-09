@@ -1,0 +1,64 @@
+---
+// Header override: prepend a "back to sddc.info" link before the wiki title, so
+// every generated wiki has a way up to the parent landing page
+// (https://sddcinfo.github.io/). Wired via `components.SiteTitle` in astro.config.mjs;
+// the default Starlight SiteTitle (the wiki's own title, linking to the wiki root)
+// is rendered unchanged after it.
+import Default from '@astrojs/starlight/components/SiteTitle.astro';
+---
+
+<div class="wiki-title-group">
+  <a href="https://sddcinfo.github.io/" class="wiki-home" title="Back to sddc.info">
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.4"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg
+    >
+    <span>sddc.info</span>
+  </a>
+  <span class="wiki-sep" aria-hidden="true">/</span>
+  <Default {...Astro.props} />
+</div>
+
+<style>
+  .wiki-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-width: 0;
+  }
+  .wiki-home {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    text-decoration: none;
+    white-space: nowrap;
+    font-size: var(--sl-text-sm);
+    font-weight: 600;
+    color: var(--sl-color-gray-3);
+    transition: color 0.15s ease;
+  }
+  .wiki-home:hover {
+    color: var(--sl-color-text-accent);
+  }
+  .wiki-home svg {
+    flex-shrink: 0;
+  }
+  .wiki-sep {
+    color: var(--sl-color-gray-5);
+    user-select: none;
+  }
+  /* On narrow screens collapse to just the back arrow to save header room. */
+  @media (max-width: 40rem) {
+    .wiki-home span,
+    .wiki-sep {
+      display: none;
+    }
+  }
+</style>

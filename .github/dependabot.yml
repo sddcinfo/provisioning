@@ -1,0 +1,26 @@
+# Managed by `sddc repo dependabot ensure`. Do not hand-edit.
+# Every entry targets dev: main is a release alias rewritten from dev on
+# publish, so a Dependabot PR opened against main is auto-closed unmerged.
+# No pip entry: the Python stack is GB10-pinned (torch/vllm), and CVE
+# exposure is covered by vulnerability alerts, not by version-bump PRs.
+# All updates in a directory group into one PR (patterns: '*').
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/wiki-site"
+    schedule:
+      interval: "weekly"
+    target-branch: "dev"
+    groups:
+      all:
+        patterns:
+          - "*"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    target-branch: "dev"
+    groups:
+      all:
+        patterns:
+          - "*"

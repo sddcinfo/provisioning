@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Enforce two-repo convention:
+# - Work happens on dev; promotion to main is via PR dev→main
+# - Only 'main' is published to the public remote
+# - Never push dev directly to public
+
+remote="$1"
+remote_url="$2"
+
+# Enforce the 1000-line file-size ceiling on hand-authored code.
+if ! python3 tools/check_file_ceiling.py .; then
+    echo "ERROR: file-size ceiling exceeded (>1000 lines)."
+    echo "  Split the offending file(s) below 1000 lines before pushing."
+    exit 1
+fi
+
+# Enforce prose hygiene (no em/en-dashes, decorative emoji, or AI-speak).
+if ! python3 tools/check_prose_hygiene.py .; then
+    echo "ERROR: prose-hygiene gate failed."
+    echo "  Run 'python3 tools/check_prose_hygiene.py --fix .' then reword any AI-speak."
+    exit 1
+fi
+
+# Default IFS: git feeds "<local-ref> <local-sha> <remote-ref> <remote-sha>"
+# per line, and read must field-split it. `IFS= read` disables splitting, so
+# the whole line landed in local_ref and every branch guard below silently
+# never matched (the dev-to-public block was non-functional).
+while read -r local_ref _ remote_ref _; do
+    branch="${remote_ref#refs/heads/}"
+    local_branch="${local_ref#refs/heads/}"
+
+    # Block pushing dev to public remote. Guard both the remote ref and
+    # the local ref: a refspec like `dev:main` leaves the remote branch
+    # as "main" (so a remote-only check passes) while still publishing
+    # dev content. Checking local_branch closes that bypass.
+    if [[ "$remote_url" == *"sddcinfo/provisioning"* ]] && \
+       [[ "$remote_url" != *"provisioning-private"* ]] && \
+       { [[ "$branch" == "dev" ]] || [[ "$local_branch" == "dev" ]]; }; then
+        echo "ERROR: Do not push 'dev' to the public remote."
+        echo "  Only 'main' is published to sddcinfo/provisioning."
+        echo "  Merge dev→main via PR, then: git push public main"
+        exit 1
+    fi
+    
+    # Block pushing directly to main without going through dev
+    if [[ "$branch" == "main" ]] && [[ "$remote_url" == *"provisioning-private"* ]]; then
+        # Allow - this is normal promotion flow
+        :
+    fi
+done
+
+exit 0

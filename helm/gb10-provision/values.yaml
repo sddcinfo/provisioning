@@ -1,0 +1,62 @@
+# gb10-provision Helm values
+#
+# All pods run with hostNetwork: true so DHCP/TFTP/HTTP bind on the
+# physical LAN interface (10.88.0.1). A fresh PXE-booting GB10 has no
+# IP yet, so ordinary ClusterIP services cannot route to it.
+#
+# Provisioning traffic is plain HTTP over the isolated 10.88.0.0/24 LAN
+# (one host on, one host off). The initrd/subiquity environment has no
+# trust anchor for a self-signed leaf, so no TLS is used here. The
+# admin-side trust gate lives on :4443 (cookie auth, different iface).
+
+# LAN interface NAME assigned by `sddc gb10 serve up` before Helm install.
+# Required - no default. Every daemon binds to this iface ONLY so DHCP
+# answers never leak to the AP/WAN.
+lanIface: ""
+
+# LAN interface IP assigned by `sddc gb10 serve up` before Helm install.
+lanIp: "10.88.0.1"
+
+# Internal port the provision-api (FastAPI/uvicorn) listens on, reached only via
+# nginx proxy_pass. Single source of truth (both containerPort and --port). NOT
+# 8080 - that collides with meeting-scribe's host-server fallback on this box
+# (hostNetwork pods bind real host ports). `serve up` overrides via --set.
+provisionPort: 8088
+
+# Port nginx serves static + proxied content on (HTTP only).
+nginxHttpPort: 80
+
+# HostPath pre-populated by `sddc gb10 serve up` before Helm install.
+dataPath: "/data/provision"
+
+dnsmasq:
+  image: "sddcinfo/gb10-dnsmasq:dev"
+  # "direct": full DHCP server on an isolated 10.88.0.1/24 LAN (two GB10s
+  # back-to-back). "proxy": proxy-DHCP on a shared L2 switch - no address
+  # handout, coexists with the existing DHCP, only answers PXE boot info.
+  mode: "direct"
+  dhcpRange: "10.88.0.100,10.88.0.200,12h"  # used in direct mode
+  proxySubnet: ""  # used in proxy mode, e.g. 192.168.8.0 (set by `serve up`)
+  tftpRoot: "/data/provision/tftp"
+  resources:
+    requests:
+      memory: "32Mi"
+      cpu: "50m"
+
+nginx:
+  # Pinned: nginx 1.27-alpine @ sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+  image: "nginx@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10"
+  resources:
+    requests:
+      memory: "32Mi"
+      cpu: "50m"
+
+provisionApi:
+  image: "sddcinfo/gb10-provision-api:dev"
+  # NOTE: the listen port is `provisionPort` (above) - single source of truth for
+  # the bind, containerPort, and nginx upstream. No separate port knob here.
+  sddcCliVersion: "latest"
+  resources:
+    requests:
+      memory: "64Mi"
+      cpu: "50m"

@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+*.egg-info/
+/dist/
+/build/
+
+# Tooling caches
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Environment / secrets
+.env
+.env.local
+.env.*.local
+.local/
+
+# Claude Code
+.claude/
+.claude.json
+
+# mise
+.mise.local.toml
+
+# Editors / OS
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+.DS_Store
+
+# Generated wiki: commit wiki-site/ (content + scaffold); ignore build output.
+/wiki-site/node_modules/
+/wiki-site/dist/
+/wiki-site/.astro/
+
+# Local fleet-wiki auto-regen hook (installed by sddc repo wiki deploy).
+/.githooks/post-commit

@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-provision-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gb10-provision.labels" . | nindent 4 }}
+    app.kubernetes.io/component: provision-api
+spec:
+  replicas: 1
+  # hostNetwork singleton: the new pod can't bind the LAN ports while the
+  # old one holds them, so replace (not roll) on upgrade.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "gb10-provision.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: provision-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "gb10-provision.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: provision-api
+    spec:
+      hostNetwork: true
+      initContainers:
+        {{- include "gb10-provision.lanInit" . | nindent 8 }}
+      containers:
+        - name: provision-api
+          image: {{ .Values.provisionApi.image }}
+          ports:
+            - containerPort: {{ .Values.provisionPort }}
+              protocol: TCP
+          env:
+            - name: PORT
+              value: {{ .Values.provisionPort | quote }}
+            - name: DATA_PATH
+              value: {{ .Values.dataPath | quote }}
+            - name: SDDC_CLI_VERSION
+              value: {{ .Values.provisionApi.sddcCliVersion | quote }}
+          # Bind ONLY to the live LAN IP published by lan-setup (/run/lan/ip) -
+          # no baked address. Binding the specific IP (not 0.0.0.0) keeps the API
+          # off the WiFi AP / WAN even if nginx's proxy_pass were misconfigured.
+          # LAN_IP is also exported so the app's Host-header fallback has a value.
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              export LAN_IP="$(cat /run/lan/ip)"
+              exec uvicorn app:app --host "$LAN_IP" --port "$PORT"
+          volumeMounts:
+            - name: provision-data
+              mountPath: /data/provision
+            {{- include "gb10-provision.lanIpMount" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.provisionApi.resources | nindent 12 }}
+      volumes:
+        - name: provision-data
+          hostPath:
+            path: {{ .Values.dataPath }}
+            type: Directory
+        {{- include "gb10-provision.lanIpVolume" . | nindent 8 }}

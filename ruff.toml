@@ -1,0 +1,3 @@
+[lint]
+# Keep ruff defaults; add only eradicate (commented-out code) org-wide.
+extend-select = ["ERA"]

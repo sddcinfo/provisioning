@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-dnsmasq
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gb10-provision.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dnsmasq
+spec:
+  replicas: 1
+  # hostNetwork singleton: the new pod can't bind the LAN ports while the
+  # old one holds them, so replace (not roll) on upgrade.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "gb10-provision.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: dnsmasq
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "gb10-provision.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: dnsmasq
+    spec:
+      # hostNetwork: binds DHCP (67/udp) and TFTP (69/udp) on the physical
+      # LAN interface so a PXE-booting GB10 (no IP yet) can reach them.
+      hostNetwork: true
+      {{- if .Values.nodeName }}
+      nodeSelector:
+        kubernetes.io/hostname: {{ .Values.nodeName | quote }}
+      {{- end }}
+      initContainers:
+        {{- include "gb10-provision.lanInit" . | nindent 8 }}
+      containers:
+        - name: dnsmasq
+          image: {{ .Values.dnsmasq.image }}
+          securityContext:
+            capabilities:
+              add:
+                - NET_ADMIN
+                - NET_RAW
+          args:
+            - --no-daemon
+            # Scope DHCP/TFTP to the provisioning iface only; never lo.
+            - --interface={{ .Values.lanIface }}
+            - --except-interface=lo
+            - --no-dhcp-interface=lo
+            # Client-arch option 93: 0=BIOS x86, 7=EFI x86_64, 11=EFI aarch64
+            # (the GB10).
+            - --dhcp-match=set:efi-aa64,option:client-arch,11
+            - --dhcp-match=set:efi-x64,option:client-arch,7
+            {{- if eq .Values.dnsmasq.mode "proxy" }}
+            # PROXY mode (shared L2 switch): do NOT hand out addresses - the
+            # existing DHCP server keeps doing that. We only answer the PXE
+            # boot portion (proxy-DHCP), so there is no conflict on the wire.
+            # --bind-dynamic (not --bind-interfaces) so the broadcast
+            # DHCPDISCOVER from an IP-less PXE client is still received.
+            - --bind-dynamic
+            - --dhcp-range={{ .Values.dnsmasq.proxySubnet }},proxy
+            # proxy-DHCP boot offer → signed shim (bootaa64.efi). Secure Boot
+            # is ON on the GB10, so the chain must be signed: shim →
+            # grubnetaa64.efi.signed (Canonical's NETBOOT grub, correct TFTP
+            # prefix) → grub.cfg → HTTP kernel/initrd. (Unsigned iPXE is
+            # rejected with "invalid signature"; the ISO's disk-grub passes SB
+            # but can't resolve its prefix over the network.)
+            - --pxe-service=tag:efi-aa64,11,"GB10 netboot (arm64)",bootaa64.efi
+            - --pxe-service=tag:efi-x64,7,"GB10 netboot (x86_64)",bootx64.efi
+            - --pxe-prompt=Network boot - GB10 provisioning,0
+            {{- else }}
+            # DIRECT mode (isolated LAN): we ARE the DHCP server on 10.88.0.1.
+            - --bind-interfaces
+            - --listen-address={{ .Values.lanIp }}
+            - --dhcp-range={{ .Values.dnsmasq.dhcpRange }}
+            - --dhcp-boot=tag:efi-aa64,bootaa64.efi
+            - --dhcp-boot=tag:efi-x64,bootx64.efi
+            - --dhcp-boot=tag:!efi-aa64,tag:!efi-x64,pxelinux.0
+            {{- end }}
+            - --enable-tftp
+            - --tftp-root={{ .Values.dnsmasq.tftpRoot }}
+            - --log-dhcp
+          volumeMounts:
+            - name: provision-data
+              mountPath: /data/provision
+              readOnly: true
+          resources:
+            {{- toYaml .Values.dnsmasq.resources | nindent 12 }}
+      volumes:
+        - name: provision-data
+          hostPath:
+            path: {{ .Values.dataPath }}
+            type: Directory
+        {{- /* lan-setup writes the live IP here; dnsmasq itself binds via
+               --bind-dynamic (proxy) or --listen-address (direct) and doesn't
+               read it, but the shared volume must exist for the initContainer. */}}
+        {{- include "gb10-provision.lanIpVolume" . | nindent 8 }}
